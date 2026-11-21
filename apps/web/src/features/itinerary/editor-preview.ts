@@ -15,7 +15,18 @@ const adapter = createD03TestAdapter({
 });
 (window as EditorTestWindow).__d03Requests = adapter.requests;
 
-const candidate = ref<CandidatePlan>(structuredClone(d03FixtureCandidate));
+const initialCandidate = structuredClone(d03FixtureCandidate);
+const boundaryDay = initialCandidate.result.days[0];
+const secondLeg = boundaryDay?.legs.find(
+  (leg) => leg.toPoiId === '22222222-2222-4222-8222-222222222222',
+);
+if (scenario === 'transport-missing' && boundaryDay) {
+  boundaryDay.legs = boundaryDay.legs.filter((leg) => leg !== secondLeg);
+}
+if (scenario === 'transport-ambiguous' && boundaryDay && secondLeg) {
+  boundaryDay.legs.push(structuredClone(secondLeg));
+}
+const candidate = ref<CandidatePlan>(initialCandidate);
 
 createApp({
   render: () =>

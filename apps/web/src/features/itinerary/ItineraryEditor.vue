@@ -54,19 +54,40 @@ function findLeg(day: ItineraryDay, stop: PlannedStop): TravelLeg | undefined {
   return matches.length === 1 ? matches[0] : undefined;
 }
 
+function initializeStopDraft(day: ItineraryDay, stop: PlannedStop): void {
+  timeDrafts[stop.id] = {
+    start: stop.start ?? '',
+    end: stop.end ?? '',
+  };
+  const leg = findLeg(day, stop);
+  modeDrafts[stop.id] = { mode: leg?.mode ?? 'walk' };
+}
+
 function initializeDrafts(day: ItineraryDay | undefined): void {
   for (const key of Object.keys(timeDrafts)) delete timeDrafts[key];
   for (const key of Object.keys(modeDrafts)) delete modeDrafts[key];
   if (!day) return;
 
   for (const stop of day.stops) {
-    timeDrafts[stop.id] = {
-      start: stop.start ?? '',
-      end: stop.end ?? '',
-    };
-    const leg = findLeg(day, stop);
-    modeDrafts[stop.poiId] = { mode: leg?.mode ?? 'walk' };
+    initializeStopDraft(day, stop);
   }
+}
+
+function resetStopDraft(stopId: string): void {
+  for (const day of candidate.value.result.days) {
+    const stop = day.stops.find((item) => item.id === stopId);
+    if (stop) {
+      initializeStopDraft(day, stop);
+      return;
+    }
+  }
+  delete timeDrafts[stopId];
+  delete modeDrafts[stopId];
+}
+
+function legModeLabel(day: ItineraryDay, stop: PlannedStop): string {
+  const leg = findLeg(day, stop);
+  return leg ? modeLabels[leg.mode] : '交通资料不可用';
 }
 
 function parseQuarterHour(value: string): number | null {
@@ -109,7 +130,7 @@ async function applyCommand(
     successMessage.value = successText;
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '修改失败，请重试。';
-    initializeDrafts(activeDay.value);
+    resetStopDraft(stop.id);
   } finally {
     busyStopId.value = null;
   }
@@ -134,7 +155,7 @@ async function applyVisitTime(stop: PlannedStop): Promise<void> {
 
 async function applyTransportMode(stop: PlannedStop): Promise<void> {
   const day = activeDay.value;
-  const draft = modeDrafts[stop.poiId];
+  const draft = modeDrafts[stop.id];
   if (!day || !draft) return;
   const leg = findLeg(day, stop);
   if (!leg) {
@@ -271,12 +292,15 @@ watch(activeDay, initializeDrafts, { immediate: true, deep: true });
               <span>TRANSPORT</span>
               <strong>到达交通</strong>
               <small data-testid="editor-leg-mode">
-                {{ modeLabels[findLeg(activeDay, stop)?.mode ?? 'walk'] }}
+                {{ legModeLabel(activeDay, stop) }}
               </small>
             </div>
             <label>
               到 {{ poiById.get(stop.poiId)?.name ?? '地点资料不可用' }} 的交通方式
-              <select v-model="modeDrafts[stop.poiId]!.mode" :disabled="isBusy">
+              <select
+                v-model="modeDrafts[stop.id]!.mode"
+                :disabled="isBusy || !findLeg(activeDay, stop)"
+              >
                 <option value="walk">步行</option>
                 <option value="bus">公交</option>
                 <option value="taxi">出租车</option>

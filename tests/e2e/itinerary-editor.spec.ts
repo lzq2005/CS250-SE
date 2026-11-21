@@ -73,6 +73,21 @@ test.describe('D-03 itinerary editor fixture preview', () => {
     });
   });
 
+  for (const scenario of ['transport-missing', 'transport-ambiguous']) {
+    test(`disables transport editing when inbound transport is ${scenario}`, async ({ page }) => {
+      await page.goto(`${previewPath}?scenario=${scenario}`);
+
+      await expect(page.getByTestId('editor-leg-mode').nth(1)).toHaveText('交通资料不可用');
+      await expect(
+        page.getByRole('combobox', {
+          name: '到 澳门博物馆 的交通方式',
+          exact: true,
+        }),
+      ).toBeDisabled();
+      await expect(page.getByRole('button', { name: '应用澳门博物馆交通' })).toBeDisabled();
+    });
+  }
+
   test('rejects invalid 15-minute input before calling the adapter', async ({ page }) => {
     await page.goto(previewPath);
 
@@ -95,6 +110,23 @@ test.describe('D-03 itinerary editor fixture preview', () => {
 
     await expect(page.getByRole('alert')).toContainText('C adapter 暂不可用');
     await expect(start).toHaveValue('10:00');
+  });
+
+  test('keeps unrelated unsubmitted drafts when the adapter rejects', async ({ page }) => {
+    await page.goto(`${previewPath}?scenario=adapter-error`);
+
+    const submittedStart = page.getByLabel('开始 大三巴牌坊', { exact: true });
+    const unrelatedStart = page.getByLabel('开始 澳门博物馆', { exact: true });
+    const unrelatedEnd = page.getByLabel('结束 澳门博物馆', { exact: true });
+    await submittedStart.fill('10:15');
+    await unrelatedStart.fill('12:00');
+    await unrelatedEnd.fill('13:00');
+
+    await page.getByRole('button', { name: '应用大三巴牌坊时间' }).click();
+    await expect(page.getByRole('alert')).toContainText('C adapter 暂不可用');
+    await expect(submittedStart).toHaveValue('10:00');
+    await expect(unrelatedStart).toHaveValue('12:00');
+    await expect(unrelatedEnd).toHaveValue('13:00');
   });
 
   test('keeps the editor usable at 320, 390 and 768 pixel widths', async ({ page }) => {
